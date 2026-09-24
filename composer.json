@@ -28,8 +28,8 @@
         "source": "https://github.com/siberfx/mail-sdk-kerioconnect"
     },
     "require": {
-        "ext-ftp": "*",
         "php": "^8.3|^8.4|^8.5",
+        "ext-ftp": "*",
         "guzzlehttp/guzzle": "^7.5",
         "illuminate/contracts": "^11.0|^12.0|^13.0",
         "illuminate/support": "^11.0|^12.0|^13.0",
