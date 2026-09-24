@@ -1,0 +1,73 @@
+{
+    "name": "siberfx/mail-sdk-kerioconnect",
+    "description": "Kerio Connect SDK for Laravel: SMTP-AUTH mail sending and mailbox provisioning through the Kerio Connect JSON-RPC admin API.",
+    "keywords": [
+        "laravel",
+        "kerio",
+        "kerio-connect",
+        "mail",
+        "smtp",
+        "mailbox",
+        "provisioning",
+        "json-rpc",
+        "sdk"
+    ],
+    "homepage": "https://github.com/siberfx/mail-sdk-kerioconnect",
+    "type": "library",
+    "license": "MIT",
+    "authors": [
+        {
+            "name": "Siberfx",
+            "email": "info@siberfx.com",
+            "homepage": "https://github.com/siberfx",
+            "role": "Developer"
+        }
+    ],
+    "support": {
+        "issues": "https://github.com/siberfx/mail-sdk-kerioconnect/issues",
+        "source": "https://github.com/siberfx/mail-sdk-kerioconnect"
+    },
+    "require": {
+        "php": "^8.3|^8.4|^8.5",
+        "guzzlehttp/guzzle": "^7.5",
+        "illuminate/contracts": "^11.0|^12.0|^13.0",
+        "illuminate/support": "^11.0|^12.0|^13.0",
+        "symfony/mailer": "^7.0|^8.0",
+        "symfony/mime": "^7.0|^8.0"
+    },
+    "require-dev": {
+        "illuminate/cache": "^11.0|^12.0|^13.0",
+        "laravel/pint": "^1.18",
+        "orchestra/testbench": "^9.0|^10.0",
+        "phpunit/phpunit": "^11.0|^12.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Siberfx\\MailSdkKerioConnect\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Siberfx\\MailSdkKerioConnect\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Siberfx\\MailSdkKerioConnect\\KerioConnectServiceProvider"
+            ],
+            "aliases": {
+                "KerioConnect": "Siberfx\\MailSdkKerioConnect\\Facades\\KerioConnect"
+            }
+        }
+    },
+    "scripts": {
+        "test": "vendor/bin/phpunit",
+        "format": "vendor/bin/pint"
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true,
+    "config": {
+        "sort-packages": true
+    }
+}
