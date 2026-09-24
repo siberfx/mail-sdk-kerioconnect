@@ -22,7 +22,7 @@ the application.
 
 - PHP 8.3, 8.4 or 8.5
 - The `ftp` PHP extension (`ext-ftp`)
-- Laravel 11, 12 or 13
+- Laravel 12 or 13
 - A Kerio Connect server with the administration API reachable (port 4040 by default)
 
 On most distributions `ext-ftp` ships with PHP itself; if it is missing, install it with
