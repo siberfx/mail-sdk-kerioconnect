@@ -90,22 +90,8 @@ final class MailSender implements MailTransport
         return new Mailer(Transport::fromDsn($this->dsn()));
     }
 
-    /**
-     * Builds a Symfony Mailer DSN. `smtps://` means implicit TLS from the first byte
-     * (port 465); `smtp://` means a plaintext connect with an opportunistic STARTTLS
-     * upgrade (ports 587/25) — which is what Kerio expects on 587. Never force
-     * `EsmtpTransport`'s own `$tls` flag by hand: that means wrapped TLS and breaks
-     * STARTTLS on 587.
-     */
     private function dsn(): string
     {
-        $scheme = ($this->encryption === 'tls' && $this->port === 465) ? 'smtps' : 'smtp';
-
-        $auth = '';
-        if ($this->username !== null && $this->password !== null) {
-            $auth = rawurlencode($this->username).':'.rawurlencode($this->password).'@';
-        }
-
-        return "{$scheme}://{$auth}{$this->host}:{$this->port}";
+        return SmtpDsn::build($this->host, $this->port, $this->encryption, $this->username, $this->password);
     }
 }

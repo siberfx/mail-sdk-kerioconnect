@@ -8,10 +8,12 @@ use GuzzleHttp\Client as GuzzleClient;
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Foundation\Console\AboutCommand;
+use Illuminate\Mail\MailManager;
 use Illuminate\Support\ServiceProvider;
 use Siberfx\MailSdkKerioConnect\Contracts\MailboxProvisioner;
 use Siberfx\MailSdkKerioConnect\Contracts\MailTransport;
 use Siberfx\MailSdkKerioConnect\Contracts\RpcClient;
+use Siberfx\MailSdkKerioConnect\Mail\KerioTransportFactory;
 use Siberfx\MailSdkKerioConnect\Mail\MailSender;
 use Siberfx\MailSdkKerioConnect\Mailboxes\MailboxManager;
 use Siberfx\MailSdkKerioConnect\Support\JsonRpcClient;
@@ -47,6 +49,8 @@ class KerioConnectServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        $this->registerLaravelMailTransport();
+
         if ($this->app->runningInConsole()) {
             $this->publishes([
                 __DIR__.'/../config/kerioconnect.php' => $this->app->configPath('kerioconnect.php'),
@@ -109,6 +113,21 @@ class KerioConnectServiceProvider extends ServiceProvider
         });
 
         $this->app->alias(MailSender::class, MailTransport::class);
+    }
+
+    /**
+     * Adds a `kerioconnect` transport to Laravel's mail manager, so `MAIL_MAILER=kerioconnect`
+     * (or any mailer with `'transport' => 'kerioconnect'`) sends through Kerio. Values in
+     * the mailer's own config win; blank ones fall back to `kerioconnect.smtp`.
+     */
+    private function registerLaravelMailTransport(): void
+    {
+        $this->callAfterResolving('mail.manager', function (MailManager $manager, Container $app): void {
+            $manager->extend('kerioconnect', fn (array $config = []) => KerioTransportFactory::make(
+                $config,
+                (array) $app['config']->get('kerioconnect.smtp', []),
+            ));
+        });
     }
 
     private function registerManager(): void

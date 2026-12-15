@@ -40,4 +40,23 @@ final class KerioConnectManager
     {
         return $this->container->make(RpcClient::class);
     }
+
+    /**
+     * IMAP connection settings for one mailbox, from `config('kerioconnect.imap')`, in the
+     * shape IMAP clients expect. The SDK does not open the connection itself.
+     *
+     * @return array{host: string, port: int, encryption: string, username: string, password: string}
+     */
+    public function imapConnection(string $username, string $password): array
+    {
+        $imap = (array) $this->container->make('config')->get('kerioconnect.imap', []);
+
+        return [
+            'host' => (string) ($imap['host'] ?? ''),
+            'port' => (int) ($imap['port'] ?? 993),
+            'encryption' => (string) ($imap['encryption'] ?? 'ssl'),
+            'username' => $username,
+            'password' => $password,
+        ];
+    }
 }

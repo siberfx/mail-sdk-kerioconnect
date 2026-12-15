@@ -14,6 +14,7 @@ use Siberfx\MailSdkKerioConnect\KerioConnectManager;
  * @method static MailboxProvisioner mailboxes()
  * @method static MailTransport mail()
  * @method static RpcClient client()
+ * @method static array{host: string, port: int, encryption: string, username: string, password: string} imapConnection(string $username, string $password)
  *
  * @see KerioConnectManager
  */

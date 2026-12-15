@@ -2,147 +2,113 @@
 
 declare(strict_types=1);
 
-namespace Siberfx\MailSdkKerioConnect\Tests\Unit;
-
 use Illuminate\Cache\ArrayStore;
 use Illuminate\Cache\Repository;
-use LogicException;
-use PHPUnit\Framework\MockObject\Stub;
-use PHPUnit\Framework\TestCase;
 use Siberfx\MailSdkKerioConnect\Contracts\RpcClient;
 use Siberfx\MailSdkKerioConnect\Exceptions\KerioConnectException;
 use Siberfx\MailSdkKerioConnect\Mailboxes\MailboxManager;
 
-final class MailboxManagerTest extends TestCase
+/**
+ * An RpcClient that answers from a closure and records every call.
+ */
+final class FakeRpcClient implements RpcClient
 {
-    private RpcClient&Stub $client;
+    /** @var array<int, array{0: string, 1: array<string, mixed>}> */
+    public array $calls = [];
 
-    private MailboxManager $manager;
+    /** @param  Closure(string, array<string, mixed>): array<string, mixed>  $answer */
+    public function __construct(private readonly Closure $answer) {}
 
-    protected function setUp(): void
+    public function call(string $method, array $params = []): array
     {
-        $this->client = $this->createStub(RpcClient::class);
-        $this->manager = new MailboxManager($this->client, new Repository(new ArrayStore));
+        $this->calls[] = [$method, $params];
+
+        return ($this->answer)($method, $params);
     }
 
-    public function test_exists_is_false_when_the_login_is_not_in_the_users_list(): void
+    /** @return array<string, mixed> */
+    public function paramsOf(string $method): array
     {
-        $this->client->method('call')->willReturnCallback(function (string $method) {
-            return match ($method) {
-                'Domains.get' => ['list' => [['id' => 'dom-1', 'name' => 'example.com']]],
-                'Users.get' => ['list' => [['id' => 'u-1', 'loginName' => 'info', 'fullName' => 'Info', 'isEnabled' => true, 'emailAddresses' => []]]],
-                default => throw new LogicException("unexpected call in test: {$method}"),
-            };
-        });
-
-        self::assertFalse($this->manager->exists('example.com', 'operations'));
-        self::assertTrue($this->manager->exists('example.com', 'info'));
-        // Login comparison must be case-insensitive.
-        self::assertTrue($this->manager->exists('example.com', 'INFO'));
+        return array_values(array_filter($this->calls, fn (array $c) => $c[0] === $method))[0][1];
     }
 
-    public function test_create_throws_instead_of_silently_overwriting_an_existing_mailbox(): void
+    public function countOf(string $method): int
     {
-        $this->client->method('call')->willReturnCallback(function (string $method) {
-            return match ($method) {
-                'Domains.get' => ['list' => [['id' => 'dom-1', 'name' => 'example.com']]],
-                'Users.get' => ['list' => [['id' => 'u-1', 'loginName' => 'operations', 'fullName' => 'Ops', 'isEnabled' => true, 'emailAddresses' => []]]],
-                default => throw new LogicException("unexpected call in test: {$method}"),
-            };
-        });
-
-        $this->expectException(KerioConnectException::class);
-        $this->expectExceptionMessage('already exists');
-
-        $this->manager->create('example.com', 'operations', 'pw', 'Ops');
-    }
-
-    public function test_create_sends_the_correct_users_create_payload(): void
-    {
-        $calls = [];
-        $this->client->method('call')->willReturnCallback(function (string $method, array $params) use (&$calls) {
-            $calls[] = [$method, $params];
-
-            return match ($method) {
-                'Domains.get' => ['list' => [['id' => 'dom-1', 'name' => 'example.com']]],
-                'Users.get' => ['list' => []],
-                'Users.create' => ['errors' => []],
-                default => throw new LogicException("unexpected call in test: {$method}"),
-            };
-        });
-
-        $this->manager->create('example.com', 'newbox', 'pw123', 'New Box');
-
-        $createCall = array_values(array_filter($calls, fn ($c) => $c[0] === 'Users.create'))[0];
-
-        self::assertSame([
-            'users' => [[
-                'loginName' => 'newbox',
-                'domainId' => 'dom-1',
-                'fullName' => 'New Box',
-                'password' => 'pw123',
-                'isEnabled' => true,
-                'dataSource' => 'Internal',
-            ]],
-        ], $createCall[1]);
-    }
-
-    public function test_add_email_address_appends_to_the_existing_list_as_plain_strings(): void
-    {
-        $calls = [];
-        $this->client->method('call')->willReturnCallback(function (string $method, array $params) use (&$calls) {
-            $calls[] = [$method, $params];
-
-            return match ($method) {
-                'Domains.get' => ['list' => [['id' => 'dom-1', 'name' => 'example.com']]],
-                'Users.get' => ['list' => [[
-                    'id' => 'u-1', 'loginName' => 'operations', 'fullName' => 'Ops',
-                    'isEnabled' => true, 'emailAddresses' => ['existing'],
-                ]]],
-                'Users.set' => [],
-                default => throw new LogicException("unexpected call in test: {$method}"),
-            };
-        });
-
-        $this->manager->addEmailAddress('example.com', 'operations', 'noreply');
-
-        $setCall = array_values(array_filter($calls, fn ($c) => $c[0] === 'Users.set'))[0];
-
-        self::assertSame(['existing', 'noreply'], $setCall[1]['pattern']['emailAddresses']);
-        self::assertSame(['u-1'], $setCall[1]['userIds']);
-    }
-
-    public function test_add_email_address_is_idempotent(): void
-    {
-        $setCalls = 0;
-        $this->client->method('call')->willReturnCallback(function (string $method, array $params) use (&$setCalls) {
-            if ($method === 'Users.set') {
-                $setCalls++;
-            }
-
-            return match ($method) {
-                'Domains.get' => ['list' => [['id' => 'dom-1', 'name' => 'example.com']]],
-                'Users.get' => ['list' => [[
-                    'id' => 'u-1', 'loginName' => 'operations', 'fullName' => 'Ops',
-                    'isEnabled' => true, 'emailAddresses' => ['noreply'],
-                ]]],
-                'Users.set' => [],
-                default => throw new LogicException("unexpected call in test: {$method}"),
-            };
-        });
-
-        $this->manager->addEmailAddress('example.com', 'operations', 'noreply');
-
-        self::assertSame(0, $setCalls, 'no Users.set is needed when the alias is already present');
-    }
-
-    public function test_an_unknown_domain_fails_loudly(): void
-    {
-        $this->client->method('call')->willReturn(['list' => [['id' => 'dom-1', 'name' => 'example.com']]]);
-
-        $this->expectException(KerioConnectException::class);
-        $this->expectExceptionMessage('domain other.test not found');
-
-        $this->manager->list('other.test');
+        return count(array_filter($this->calls, fn (array $c) => $c[0] === $method));
     }
 }
+
+/**
+ * @param  array<int, array<string, mixed>>  $users  What `Users.get` returns for example.com.
+ */
+function kerioServer(array $users): FakeRpcClient
+{
+    return new FakeRpcClient(fn (string $method) => match ($method) {
+        'Domains.get' => ['list' => [['id' => 'dom-1', 'name' => 'example.com']]],
+        'Users.get' => ['list' => $users],
+        'Users.create' => ['errors' => []],
+        'Users.set' => [],
+        default => throw new LogicException("unexpected call in test: {$method}"),
+    });
+}
+
+function mailboxUser(string $login, array $aliases = []): array
+{
+    return ['id' => 'u-1', 'loginName' => $login, 'fullName' => ucfirst($login), 'isEnabled' => true, 'emailAddresses' => $aliases];
+}
+
+function mailboxes(RpcClient $client): MailboxManager
+{
+    return new MailboxManager($client, new Repository(new ArrayStore));
+}
+
+it('reports existence by login, case-insensitively', function () {
+    $manager = mailboxes(kerioServer([mailboxUser('info')]));
+
+    expect($manager->exists('example.com', 'operations'))->toBeFalse()
+        ->and($manager->exists('example.com', 'info'))->toBeTrue()
+        ->and($manager->exists('example.com', 'INFO'))->toBeTrue();
+});
+
+it('throws instead of silently overwriting an existing mailbox', function () {
+    mailboxes(kerioServer([mailboxUser('operations')]))->create('example.com', 'operations', 'pw', 'Ops');
+})->throws(KerioConnectException::class, 'already exists');
+
+it('sends the correct Users.create payload', function () {
+    $server = kerioServer([]);
+
+    mailboxes($server)->create('example.com', 'newbox', 'pw123', 'New Box');
+
+    expect($server->paramsOf('Users.create'))->toBe([
+        'users' => [[
+            'loginName' => 'newbox',
+            'domainId' => 'dom-1',
+            'fullName' => 'New Box',
+            'password' => 'pw123',
+            'isEnabled' => true,
+            'dataSource' => 'Internal',
+        ]],
+    ]);
+});
+
+it('appends an email address to the existing list as plain strings', function () {
+    $server = kerioServer([mailboxUser('operations', ['existing'])]);
+
+    mailboxes($server)->addEmailAddress('example.com', 'operations', 'noreply');
+
+    $params = $server->paramsOf('Users.set');
+    expect($params['pattern']['emailAddresses'])->toBe(['existing', 'noreply'])
+        ->and($params['userIds'])->toBe(['u-1']);
+});
+
+it('adds an email address idempotently', function () {
+    $server = kerioServer([mailboxUser('operations', ['noreply'])]);
+
+    mailboxes($server)->addEmailAddress('example.com', 'operations', 'noreply');
+
+    expect($server->countOf('Users.set'))->toBe(0);
+});
+
+it('fails loudly on an unknown domain', function () {
+    mailboxes(kerioServer([]))->list('other.test');
+})->throws(KerioConnectException::class, 'domain other.test not found');

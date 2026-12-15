@@ -2,73 +2,15 @@
 
 declare(strict_types=1);
 
-namespace Siberfx\MailSdkKerioConnect\Tests\Feature;
-
-use Orchestra\Testbench\TestCase;
+use Illuminate\Support\Facades\Mail;
 use Siberfx\MailSdkKerioConnect\Contracts\MailboxProvisioner;
 use Siberfx\MailSdkKerioConnect\Contracts\MailTransport;
 use Siberfx\MailSdkKerioConnect\Contracts\RpcClient;
 use Siberfx\MailSdkKerioConnect\Facades\KerioConnect;
 use Siberfx\MailSdkKerioConnect\KerioConnectManager;
-use Siberfx\MailSdkKerioConnect\KerioConnectServiceProvider;
 use Siberfx\MailSdkKerioConnect\Mail\MailSender;
 use Siberfx\MailSdkKerioConnect\Mailboxes\MailboxManager;
-
-final class ServiceProviderTest extends TestCase
-{
-    protected function getPackageProviders($app): array
-    {
-        return [KerioConnectServiceProvider::class];
-    }
-
-    protected function getPackageAliases($app): array
-    {
-        return ['KerioConnect' => KerioConnect::class];
-    }
-
-    protected function defineEnvironment($app): void
-    {
-        $app['config']->set('kerioconnect.base_url', 'https://mail.example.com:4040');
-        $app['config']->set('kerioconnect.admin.password', 'secret');
-        $app['config']->set('kerioconnect.smtp.host', 'mail.example.com');
-        $app['config']->set('kerioconnect.smtp.from_address', 'noreply@example.com');
-    }
-
-    public function test_the_package_config_is_merged_without_publishing(): void
-    {
-        self::assertSame(600, config('kerioconnect.token_ttl'));
-        self::assertSame(587, config('kerioconnect.smtp.port'));
-    }
-
-    public function test_every_contract_resolves_to_its_implementation(): void
-    {
-        self::assertInstanceOf(MailboxManager::class, $this->app->make(MailboxProvisioner::class));
-        self::assertInstanceOf(MailSender::class, $this->app->make(MailTransport::class));
-        self::assertInstanceOf(RpcClient::class, $this->app->make(RpcClient::class));
-    }
-
-    public function test_contracts_are_singletons_so_the_session_cache_is_shared(): void
-    {
-        self::assertSame($this->app->make(RpcClient::class), $this->app->make(RpcClient::class));
-        self::assertSame($this->app->make(MailboxProvisioner::class), $this->app->make(MailboxManager::class));
-    }
-
-    public function test_contracts_are_auto_injected_into_application_classes(): void
-    {
-        $consumer = $this->app->make(ProvisioningConsumer::class);
-
-        self::assertInstanceOf(MailboxManager::class, $consumer->mailboxes);
-        self::assertInstanceOf(MailSender::class, $consumer->mail);
-    }
-
-    public function test_the_facade_exposes_each_component(): void
-    {
-        self::assertInstanceOf(KerioConnectManager::class, $this->app->make('kerioconnect'));
-        self::assertInstanceOf(MailboxProvisioner::class, KerioConnect::mailboxes());
-        self::assertInstanceOf(MailTransport::class, KerioConnect::mail());
-        self::assertInstanceOf(RpcClient::class, KerioConnect::client());
-    }
-}
+use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
 
 /**
  * Stands in for an application service: it only knows the contracts, the container does the rest.
@@ -80,3 +22,68 @@ final class ProvisioningConsumer
         public readonly MailTransport $mail,
     ) {}
 }
+
+it('merges the package config without publishing', function () {
+    expect(config('kerioconnect.token_ttl'))->toBe(600)
+        ->and(config('kerioconnect.smtp.port'))->toBe(587)
+        ->and(config('kerioconnect.imap.port'))->toBe(993)
+        ->and(config('kerioconnect.imap.encryption'))->toBe('ssl');
+});
+
+it('resolves every contract to its implementation', function () {
+    expect(app(MailboxProvisioner::class))->toBeInstanceOf(MailboxManager::class)
+        ->and(app(MailTransport::class))->toBeInstanceOf(MailSender::class)
+        ->and(app(RpcClient::class))->toBeInstanceOf(RpcClient::class);
+});
+
+it('binds contracts as singletons so the session cache is shared', function () {
+    expect(app(RpcClient::class))->toBe(app(RpcClient::class))
+        ->and(app(MailboxProvisioner::class))->toBe(app(MailboxManager::class));
+});
+
+it('auto-injects contracts into application classes', function () {
+    $consumer = app(ProvisioningConsumer::class);
+
+    expect($consumer->mailboxes)->toBeInstanceOf(MailboxManager::class)
+        ->and($consumer->mail)->toBeInstanceOf(MailSender::class);
+});
+
+it('exposes each component through the facade', function () {
+    expect(app('kerioconnect'))->toBeInstanceOf(KerioConnectManager::class)
+        ->and(KerioConnect::mailboxes())->toBeInstanceOf(MailboxProvisioner::class)
+        ->and(KerioConnect::mail())->toBeInstanceOf(MailTransport::class)
+        ->and(KerioConnect::client())->toBeInstanceOf(RpcClient::class);
+});
+
+it('registers a kerioconnect transport for Laravel mailers', function () {
+    config()->set('mail.mailers.kerioconnect', ['transport' => 'kerioconnect']);
+
+    $transport = Mail::mailer('kerioconnect')->getSymfonyTransport();
+
+    expect($transport)->toBeInstanceOf(EsmtpTransport::class)
+        ->and($transport->getStream()->getHost())->toBe('mail.example.com')
+        ->and($transport->getStream()->getPort())->toBe(587)
+        ->and($transport->getUsername())->toBe('noreply@example.com');
+});
+
+it('lets a mailer override the kerioconnect smtp defaults', function () {
+    config()->set('mail.mailers.kerio-other', ['transport' => 'kerioconnect', 'host' => 'other.example.com', 'port' => 465]);
+
+    $transport = Mail::mailer('kerio-other')->getSymfonyTransport();
+
+    expect($transport->getStream()->getHost())->toBe('other.example.com')
+        ->and($transport->getStream()->getPort())->toBe(465)
+        ->and($transport->getStream()->isTLS())->toBeTrue();
+});
+
+it('returns imap connection settings for a mailbox', function () {
+    config()->set('kerioconnect.imap.host', 'imap.example.com');
+
+    expect(KerioConnect::imapConnection('box@example.com', 'pw'))->toBe([
+        'host' => 'imap.example.com',
+        'port' => 993,
+        'encryption' => 'ssl',
+        'username' => 'box@example.com',
+        'password' => 'pw',
+    ]);
+});

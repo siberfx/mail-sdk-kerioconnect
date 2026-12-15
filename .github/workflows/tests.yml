@@ -42,4 +42,4 @@ jobs:
           composer update --prefer-dist --no-interaction --no-progress --with-all-dependencies
 
       - name: Run tests
-        run: vendor/bin/phpunit
+        run: vendor/bin/pest

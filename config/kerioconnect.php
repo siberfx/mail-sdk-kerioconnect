@@ -76,6 +76,23 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | IMAP (receiving)
+    |--------------------------------------------------------------------------
+    |
+    | Where an application's inbox or CRM sync reads mailboxes from. Returned by
+    | KerioConnect::imapConnection(); the SDK does not open IMAP connections itself.
+    | The host defaults to the SMTP host.
+    |
+    */
+
+    'imap' => [
+        'host' => env('KERIOCONNECT_IMAP_HOST', env('KERIOCONNECT_SMTP_HOST')),
+        'port' => (int) env('KERIOCONNECT_IMAP_PORT', 993),
+        'encryption' => env('KERIOCONNECT_IMAP_ENCRYPTION', 'ssl'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Default domain
     |--------------------------------------------------------------------------
     |

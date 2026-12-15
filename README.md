@@ -65,6 +65,11 @@ KERIOCONNECT_SMTP_PASSWORD=
 KERIOCONNECT_SMTP_FROM_ADDRESS=noreply@example.com
 KERIOCONNECT_SMTP_FROM_NAME="${APP_NAME}"
 
+# IMAP (receiving) — returned by KerioConnect::imapConnection(); host defaults to the SMTP host.
+KERIOCONNECT_IMAP_HOST=mail.example.com
+KERIOCONNECT_IMAP_PORT=993
+KERIOCONNECT_IMAP_ENCRYPTION=ssl
+
 # Optional
 KERIOCONNECT_DEFAULT_DOMAIN=example.com
 KERIOCONNECT_TOKEN_TTL=600
@@ -80,6 +85,36 @@ KERIOCONNECT_TIMEOUT=10
 Run `php artisan about` to see the resolved Kerio Connect settings at a glance.
 
 ## Usage
+
+### As a Laravel mailer
+
+The package registers a `kerioconnect` mail transport, so Mailables, notifications and
+`Mail::raw()` can send through Kerio without any SDK calls. Add a mailer to `config/mail.php`:
+
+```php
+'mailers' => [
+    'kerioconnect' => [
+        'transport' => 'kerioconnect',
+        // Optional per-mailer overrides; blank or missing values fall back to kerioconnect.smtp.
+        // 'host' => 'mail.example.com', 'port' => 587, 'encryption' => 'tls',
+        // 'username' => '...', 'password' => '...',
+    ],
+],
+```
+
+Then set `MAIL_MAILER=kerioconnect`, or pick it per message with `Mail::mailer('kerioconnect')`.
+Port 465 or `encryption=ssl` uses implicit TLS; anything else connects plain and upgrades with
+STARTTLS, which is what Kerio expects on 587. Building the transport throws a
+`KerioConnectException` when the host or the credentials are missing.
+
+### IMAP settings
+
+```php
+$imap = KerioConnect::imapConnection('support@tenant.test', $password);
+// ['host' => ..., 'port' => 993, 'encryption' => 'ssl', 'username' => ..., 'password' => ...]
+```
+
+The SDK only hands out the settings; open the connection with your IMAP client of choice.
 
 ### Dependency injection (recommended)
 
@@ -258,8 +293,9 @@ composer install
 composer test
 ```
 
-Unit tests mock the HTTP layer (Guzzle's `MockHandler`) and the feature tests boot a real Laravel
-container through Testbench — the suite never talks to a mail server.
+The suite runs on [Pest](https://pestphp.com). Unit tests mock the HTTP layer (Guzzle's
+`MockHandler`) and the feature tests boot a real Laravel container through Testbench — the suite
+never talks to a mail server.
 
 Code style is enforced with Laravel Pint:
 
